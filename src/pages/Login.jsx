@@ -1,0 +1,97 @@
+
+import { Link } from "react-router-dom";
+import { useState } from "react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import { ShieldCheck } from "lucide-react";
+
+export default function Login() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
+  const handleLogin = (e) => {
+    e.preventDefault();
+    alert("Login UI completed! Authentication will be connected later.");
+  };
+
+  return (
+    <main className="min-h-screen bg-[#F2EFE7] flex items-center justify-center px-5 py-12">
+      <div className="w-full max-w-md">
+
+        <Link to="/" className="flex justify-center items-center gap-2 mb-8">
+          <ShieldCheck className="text-[#35483B]" size={30} />
+          <span className="text-2xl font-bold text-[#35483B]">
+            PulseWorks AI
+          </span>
+        </Link>
+
+        <Card className="border-[#35483B]/15 shadow-sm rounded-xl">
+          <CardHeader className="space-y-2">
+            <CardTitle className="text-2xl text-[#292B26]">
+              Welcome back
+            </CardTitle>
+            <CardDescription>
+              Sign in to access your secure workspace.
+            </CardDescription>
+          </CardHeader>
+
+          <CardContent>
+            <form onSubmit={handleLogin} className="space-y-5">
+
+              <div className="space-y-2">
+                <Label htmlFor="email">Email address</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <button type="button" className="text-sm text-[#A65F4B]">
+                    Forgot password?
+                  </button>
+                </div>
+
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full bg-[#35483B] hover:bg-[#29392E] text-white"
+              >
+                Sign in
+              </Button>
+
+            </form>
+
+            <p className="text-center text-sm text-[#666] mt-6">
+              Don't have an account?{" "}
+              <Link to="/register" className="text-[#A65F4B] font-semibold">
+                Create account
+              </Link>
+            </p>
+          </CardContent>
+        </Card>
+
+        <p className="text-center text-xs text-[#777] mt-6">
+          Secure enterprise workspace · PulseWorks AI
+        </p>
+      </div>
+    </main>
+  );
+}
