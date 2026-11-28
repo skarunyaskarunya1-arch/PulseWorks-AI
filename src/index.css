@@ -7,17 +7,17 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --color-paper: #F2EFE7;
-  --color-forest: #35483B;
-  --color-ochre: #C49A50;
-  --color-brick: #A65F4B;
+  --color-coral: #DE7272;
+  --color-peach: #FFCA88;
+  --color-pastel-yellow: #FFF6A9;
+  --color-mint: #B4E4D6;
   --color-ink: #292B26;
 }
 
 :root {
   font-family: 'DM Sans', sans-serif;
   color: #292B26;
-  background: #F2EFE7;
+  background: #FFF6F0;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

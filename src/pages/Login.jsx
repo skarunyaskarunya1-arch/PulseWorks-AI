@@ -17,17 +17,17 @@ export default function Login() {
   };
 
   return (
-    <main className="min-h-screen bg-[#F2EFE7] flex items-center justify-center px-5 py-12">
+    <main className="min-h-screen bg-[#FFF6F0] flex items-center justify-center px-5 py-12">
       <div className="w-full max-w-md">
 
         <Link to="/" className="flex justify-center items-center gap-2 mb-8">
-          <ShieldCheck className="text-[#35483B]" size={30} />
-          <span className="text-2xl font-bold text-[#35483B]">
+          <ShieldCheck className="text-[#DE7272]" size={30} />
+          <span className="text-2xl font-bold text-[#DE7272]">
             PulseWorks AI
           </span>
         </Link>
 
-        <Card className="border-[#35483B]/15 shadow-sm rounded-xl">
+        <Card className="border-[#DE7272]/15 shadow-sm rounded-xl">
           <CardHeader className="space-y-2">
             <CardTitle className="text-2xl text-[#292B26]">
               Welcome back
@@ -55,7 +55,7 @@ export default function Login() {
               <div className="space-y-2">
                 <div className="flex justify-between">
                   <Label htmlFor="password">Password</Label>
-                  <button type="button" className="text-sm text-[#A65F4B]">
+                  <button type="button" className="text-sm text-[#DE7272]">
                     Forgot password?
                   </button>
                 </div>
@@ -72,12 +72,12 @@ export default function Login() {
 
               <Button
                 type="submit"
-                className="w-full bg-[#35483B] hover:bg-[#29392E] text-white"
+                className="w-full bg-[#DE7272] hover:bg-[#29392E] text-white"
               >
                 Sign in
               </Button>
                 {message && (
-                    <p className="mt-4 rounded-md bg-[#E7EFE5] p-3 text-center text-sm font-medium text-[#35483B]">
+                    <p className="mt-4 rounded-md bg-[#B4E4D6] p-3 text-center text-sm font-medium text-[#DE7272]">
                         {message}
                     </p>
                 )}
@@ -85,7 +85,7 @@ export default function Login() {
 
             <p className="text-center text-sm text-[#666] mt-6">
               Don't have an account?{" "}
-              <Link to="/register" className="text-[#A65F4B] font-semibold">
+              <Link to="/register" className="text-[#DE7272] font-semibold">
                 Create account
               </Link>
             </p>

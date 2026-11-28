@@ -9,6 +9,8 @@ import {
   FolderKanban,
   Shield,
   Zap,
+  Plus,
+  ClipboardList,
 } from "lucide-react";
 
 const features = [
@@ -40,29 +42,29 @@ const features = [
 
 export default function Landing() {
   return (
-    <main className="min-h-screen bg-[#F2EFE7] text-[#292B26]">
+    <main className="min-h-screen bg-[#FFF6F0] text-[#292B26]">
 
       {/* Navigation */}
-      <nav className="sticky top-0 z-50 border-b border-[#35483B]/15 bg-[#F2EFE7]/95 backdrop-blur">
+      <nav className="sticky top-0 z-50 border-b border-[#DE7272]/15 bg-[#FFF6F0]/95 backdrop-blur">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
 
           <div className="hidden items-center gap-8 text-sm font-medium md:flex">
-            <a href="#home" className="hover:text-[#A65F4B]">Home</a>
-            <a href="#features" className="hover:text-[#A65F4B]">Features</a>
-            <a href="#about" className="hover:text-[#A65F4B]">About</a>
+            <a href="#home" className="hover:text-[#DE7272]">Home</a>
+            <a href="#features" className="hover:text-[#DE7272]">Features</a>
+            <a href="#about" className="hover:text-[#DE7272]">About</a>
           </div>
 
           <div className="flex items-center gap-3">
             <Link
               to="/login"
-              className="hidden rounded-md px-4 py-2 text-sm font-semibold text-[#35483B] hover:bg-[#35483B]/10 sm:block"
+              className="hidden rounded-md px-4 py-2 text-sm font-semibold text-[#DE7272] hover:bg-[#DE7272]/10 sm:block"
             >
               Login
             </Link>
 
             <Link
               to="/register"
-              className="rounded-md bg-[#35483B] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#29392E]"
+              className="rounded-md bg-[#DE7272] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#29392E]"
             >
               Get Started <ArrowRight size={15} className="ml-1 inline" />
             </Link>
@@ -77,14 +79,14 @@ export default function Landing() {
         className="mx-auto grid max-w-7xl items-center gap-14 px-6 py-24 md:grid-cols-2 md:py-32"
       >
         <div>
-          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#35483B]/20 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#35483B]">
+          <div className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#DE7272]/20 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#DE7272]">
             <Shield size={14} />
             Secure Enterprise Workspace
           </div>
 
           <h1 className="max-w-xl font-serif text-5xl font-semibold leading-tight tracking-tight md:text-6xl">
             Work smarter.
-            <span className="block text-[#35483B]">
+            <span className="block text-[#DE7272]">
               Stay secure.
             </span>
             Grow together.
@@ -99,14 +101,14 @@ export default function Landing() {
           <div className="mt-9 flex flex-wrap gap-4">
             <Link
               to="/register"
-              className="rounded-md bg-[#35483B] px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-[#29392E]"
+              className="rounded-md bg-[#DE7272] px-7 py-3.5 text-sm font-semibold text-white transition hover:bg-[#29392E]"
             >
               Create your workspace <ArrowRight size={16} className="ml-2 inline" />
             </Link>
 
             <Link
               to="/login"
-              className="rounded-md border border-[#35483B]/30 px-7 py-3.5 text-sm font-semibold text-[#35483B] transition hover:bg-[#35483B]/10"
+              className="rounded-md border border-[#DE7272]/30 px-7 py-3.5 text-sm font-semibold text-[#DE7272] transition hover:bg-[#DE7272]/10"
             >
               Sign in
             </Link>
@@ -120,9 +122,9 @@ export default function Landing() {
 
         {/* Workspace preview */}
         <div className="relative">
-          <div className="rounded-xl border border-[#35483B]/15 bg-white p-6 shadow-sm md:p-8">
+          <div className="rounded-xl border border-[#DE7272]/15 bg-white p-6 shadow-sm md:p-8">
 
-            <div className="flex items-center justify-between border-b border-[#35483B]/10 pb-5">
+            <div className="flex items-center justify-between border-b border-[#DE7272]/10 pb-5">
               <div>
                 <p className="text-xs uppercase tracking-widest text-[#88877D]">
                   Workspace overview
@@ -131,40 +133,40 @@ export default function Landing() {
                   Your operations, organized.
                 </h3>
               </div>
-              <ShieldCheck className="text-[#35483B]" size={30} />
+              <ShieldCheck className="text-[#DE7272]" size={30} />
             </div>
 
             <div className="mt-7 grid grid-cols-2 gap-4">
-              <div className="rounded-lg bg-[#F2EFE7] p-5">
-                <FolderKanban className="text-[#35483B]" />
+              <div className="rounded-lg bg-[#FFF6F0] p-5">
+                <FolderKanban className="text-[#DE7272]" />
                 <p className="mt-4 text-2xl font-bold">Projects</p>
                 <p className="mt-1 text-xs text-[#77776E]">Organized workspace</p>
               </div>
 
-              <div className="rounded-lg bg-[#F2EFE7] p-5">
-                <Users className="text-[#A65F4B]" />
+              <div className="rounded-lg bg-[#FFF6F0] p-5">
+                <Users className="text-[#DE7272]" />
                 <p className="mt-4 text-2xl font-bold">Teams</p>
                 <p className="mt-1 text-xs text-[#77776E]">Connected people</p>
               </div>
             </div>
 
-            <div className="mt-5 rounded-lg border border-[#35483B]/15 p-5">
+            <div className="mt-5 rounded-lg border border-[#DE7272]/15 p-5">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold">Workspace security</span>
                 <span className="text-xs font-semibold text-[#64866B]">
                   Protected
                 </span>
               </div>
-              <div className="mt-4 h-2 rounded-full bg-[#E7E5DC]">
-                <div className="h-2 w-4/5 rounded-full bg-[#35483B]" />
+              <div className="mt-4 h-2 rounded-full bg-[#FFF6A9]">
+                <div className="h-2 w-4/5 rounded-full bg-[#DE7272]" />
               </div>
               <p className="mt-3 text-xs text-[#77776E]">
                 Security-focused workspace management
               </p>
             </div>
 
-            <div className="mt-5 flex items-center gap-3 rounded-lg bg-[#35483B] p-4 text-white">
-              <Zap size={20} className="text-[#C49A50]" />
+            <div className="mt-5 flex items-center gap-3 rounded-lg bg-[#DE7272] p-4 text-white">
+              <Zap size={20} className="text-[#FFCA88]" />
               <div>
                 <p className="text-sm font-semibold">One connected workspace</p>
                 <p className="mt-1 text-xs text-white/70">
@@ -182,7 +184,7 @@ export default function Landing() {
         <div className="mx-auto max-w-7xl">
 
           <div className="max-w-2xl">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#A65F4B]">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#DE7272]">
               What we offer
             </p>
 
@@ -203,9 +205,9 @@ export default function Landing() {
               return (
                 <div
                   key={feature.title}
-                  className="rounded-lg border border-[#35483B]/15 p-7 transition hover:-translate-y-1 hover:shadow-md"
+                  className="rounded-lg border border-[#DE7272]/15 p-7 transition hover:-translate-y-1 hover:shadow-md"
                 >
-                  <Icon size={27} className="text-[#35483B]" />
+                  <Icon size={27} className="text-[#DE7272]" />
 
                   <h3 className="mt-6 text-lg font-semibold">
                     {feature.title}
@@ -222,10 +224,50 @@ export default function Landing() {
         </div>
       </section>
 
+      {/* Task Management */}
+      <section className="bg-[#FFF6A9] px-6 py-20">
+        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 rounded-xl border border-[#DE7272]/15 bg-white p-8 md:flex-row md:items-center md:p-12">
+
+          <div className="max-w-xl">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#DE7272]">
+              Workspace Management
+            </p>
+
+            <h2 className="mt-4 font-serif text-3xl font-semibold">
+              Turn plans into progress.
+            </h2>
+
+            <p className="mt-4 text-sm leading-7 text-[#77776E]">
+              Create tasks, assign responsibilities, set priorities and
+              organize your team's daily work in one place.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <Link
+              to="/create-task"
+              className="inline-flex items-center gap-2 rounded-md bg-[#DE7272] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-[#29392E]"
+            >
+              <Plus size={18} />
+              Create New Task
+            </Link>
+
+            <Link
+              to="/tasks"
+              className="inline-flex items-center gap-2 rounded-md border border-[#DE7272]/30 px-6 py-3.5 text-sm font-semibold text-[#DE7272] transition hover:bg-[#DE7272]/10"
+            >
+              <ClipboardList size={18} />
+              View Tasks
+            </Link>
+          </div>
+
+        </div>
+      </section>
+
       {/* About */}
       <section id="about" className="px-6 py-20">
         <div className="mx-auto max-w-4xl text-center">
-          <ShieldCheck size={36} className="mx-auto text-[#35483B]" />
+          <ShieldCheck size={36} className="mx-auto text-[#DE7272]" />
 
           <h2 className="mt-5 font-serif text-3xl font-semibold">
             A workspace built around trust.
@@ -238,7 +280,7 @@ export default function Landing() {
 
           <Link
             to="/register"
-            className="mt-8 inline-block rounded-md bg-[#35483B] px-7 py-3.5 text-sm font-semibold text-white hover:bg-[#29392E]"
+            className="mt-8 inline-block rounded-md bg-[#DE7272] px-7 py-3.5 text-sm font-semibold text-white hover:bg-[#29392E]"
           >
             Get started today <ArrowRight size={16} className="ml-2 inline" />
           </Link>
@@ -246,7 +288,7 @@ export default function Landing() {
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-[#35483B]/15 bg-[#35483B] px-6 py-8 text-[#F2EFE7]">
+      <footer className="border-t border-[#DE7272]/15 bg-[#DE7272] px-6 py-8 text-[#FFF6F0]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
           <p className="font-semibold">PulseWorks AI</p>
           <p className="text-xs text-white/65">

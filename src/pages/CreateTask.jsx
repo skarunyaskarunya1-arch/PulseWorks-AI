@@ -1,4 +1,4 @@
-
+import { useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -18,7 +18,7 @@ const taskSchema = z.object({
 
 export default function CreateTask() {
   const [submitted, setSubmitted] = useState(false);
-
+  const navigate = useNavigate();
   const {
     register,
     handleSubmit,
@@ -32,12 +32,28 @@ export default function CreateTask() {
   });
 
   const onSubmit = (data) => {
-    console.log("Validated task:", data);
-    setSubmitted(true);
+  const existingTasks = JSON.parse(
+    localStorage.getItem("pulseworks_tasks") || "[]"
+  );
+
+  const newTask = {
+    id: Date.now(),
+    ...data,
+    createdAt: new Date().toLocaleString(),
   };
 
+  const updatedTasks = [...existingTasks, newTask];
+
+  localStorage.setItem(
+    "pulseworks_tasks",
+    JSON.stringify(updatedTasks)
+  );
+
+  navigate("/tasks");
+};
+
   const fieldStyle =
-    "w-full rounded-md border border-[#35483B]/20 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#35483B]";
+    "w-full rounded-md border border-[#DE7272]/20 bg-white px-3 py-2.5 text-sm outline-none focus:border-[#DE7272]";
 
   const labelStyle =
     "mb-2 block text-sm font-semibold text-[#292B26]";
@@ -45,22 +61,22 @@ export default function CreateTask() {
   const errorStyle = "mt-1 text-xs text-red-600";
 
   return (
-    <main className="min-h-screen bg-[#F2EFE7] px-5 py-12">
+    <main className="min-h-screen bg-[#FFF6F0] px-5 py-12">
       <div className="mx-auto max-w-2xl">
 
         <Link
           to="/"
-          className="mb-8 inline-flex items-center gap-2 text-sm text-[#35483B]"
+          className="mb-8 inline-flex items-center gap-2 text-sm text-[#DE7272]"
         >
           <ArrowLeft size={16} /> Back to Home
         </Link>
 
         <div className="mb-8">
           <div className="mb-3 flex items-center gap-3">
-            <div className="rounded-lg bg-[#35483B] p-3 text-white">
+            <div className="rounded-lg bg-[#DE7272] p-3 text-white">
               <ClipboardList size={24} />
             </div>
-            <p className="text-sm font-semibold uppercase tracking-widest text-[#A65F4B]">
+            <p className="text-sm font-semibold uppercase tracking-widest text-[#DE7272]">
               Workspace Management
             </p>
           </div>
@@ -77,7 +93,7 @@ export default function CreateTask() {
         <form
           onSubmit={handleSubmit(onSubmit)}
           onChange={() => setSubmitted(false)}
-          className="space-y-6 rounded-xl border border-[#35483B]/15 bg-white p-6 shadow-sm"
+          className="space-y-6 rounded-xl border border-[#DE7272]/15 bg-white p-6 shadow-sm"
         >
           <div>
             <label className={labelStyle}>Task Title</label>
@@ -153,13 +169,13 @@ export default function CreateTask() {
 
           <button
             type="submit"
-            className="w-full rounded-md bg-[#35483B] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#29392E]"
+            className="w-full rounded-md bg-[#DE7272] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#29392E]"
           >
             Create Task
           </button>
 
           {submitted && (
-            <p className="rounded-md bg-[#E7EFE5] p-3 text-center text-sm font-medium text-[#35483B]">
+            <p className="rounded-md bg-[#B4E4D6] p-3 text-center text-sm font-medium text-[#DE7272]">
               Task validated and submitted successfully!
             </p>
           )}

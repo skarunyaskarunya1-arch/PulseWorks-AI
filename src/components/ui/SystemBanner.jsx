@@ -20,7 +20,7 @@ export default function SystemBanner({ status = "operational" }) {
     },
     maintenance: {
       message: "Scheduled maintenance",
-      color: "#C49A50",
+      color: "#FFCA88",
     },
     outage: {
       message: "System disruption detected",
@@ -31,7 +31,7 @@ export default function SystemBanner({ status = "operational" }) {
   const currentStatus = statuses[status] || statuses.operational;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 bg-[#35483B] px-6 py-3 text-xs text-[#F2EFE7]">
+    <div className="flex flex-wrap items-center justify-between gap-3 bg-[#DE7272] px-6 py-3 text-xs text-[#FFF6F0]">
       <div className="flex items-center gap-2">
         <Activity size={16} />
         <strong className="text-sm">PulseWorks AI</strong>
