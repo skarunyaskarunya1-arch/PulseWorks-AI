@@ -10,10 +10,10 @@ import { ShieldCheck } from "lucide-react";
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-
+  const [message, setMessage] = useState("");
   const handleLogin = (e) => {
     e.preventDefault();
-    alert("Login UI completed! Authentication will be connected later.");
+    setMessage("Login successful! Authentication will be connected later.");
   };
 
   return (
@@ -76,7 +76,11 @@ export default function Login() {
               >
                 Sign in
               </Button>
-
+                {message && (
+                    <p className="mt-4 rounded-md bg-[#E7EFE5] p-3 text-center text-sm font-medium text-[#35483B]">
+                        {message}
+                    </p>
+                )}
             </form>
 
             <p className="text-center text-sm text-[#666] mt-6">

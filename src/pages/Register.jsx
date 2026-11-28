@@ -18,7 +18,7 @@ export default function Register() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-
+  const [message, setMessage] = useState("");
   const handleRegister = (e) => {
     e.preventDefault();
 
@@ -27,7 +27,7 @@ export default function Register() {
       return;
     }
 
-    alert("Registration UI completed! Account creation will be connected later.");
+    setMessage("Registration successful! Account creation will be connected later.");
   };
 
   return (
@@ -107,7 +107,11 @@ export default function Register() {
               >
                 Create account
               </Button>
-
+                {message && (
+                    <p className="mt-4 rounded-md bg-[#E7EFE5] p-3 text-center text-sm font-medium text-[#35483B]">
+                        {message}
+                    </p>
+                )}
             </form>
 
             <p className="text-center text-sm text-[#666] mt-6">
