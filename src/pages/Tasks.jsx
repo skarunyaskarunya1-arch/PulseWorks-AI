@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
+import { apiRequest } from "@/lib/api";
 
 export default function Tasks() {
-  const [tasks, setTasks] = useState([]);
+  const [tasks, setTasks] = useState(() => JSON.parse(localStorage.getItem("pulseworks_tasks") || "[]"));
 
   useEffect(() => {
-    const savedTasks = JSON.parse(
-      localStorage.getItem("pulseworks_tasks") || "[]"
-    );
-
-    setTasks(savedTasks);
+    if (import.meta.env.VITE_API_URL) {
+      apiRequest("/api/tasks")
+        .then(setTasks)
+        .catch(() => undefined);
+    }
   }, []);
+
 
   return (
     <main className="min-h-screen bg-[#FFF6F0] px-6 py-12 text-[#292B26]">

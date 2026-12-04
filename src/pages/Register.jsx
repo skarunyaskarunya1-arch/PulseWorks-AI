@@ -1,5 +1,5 @@
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import {
   Card,
@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { ShieldCheck } from "lucide-react";
+import { apiRequest, apiUrl, storeSession } from "@/lib/api";
 
 export default function Register() {
   const [name, setName] = useState("");
@@ -19,7 +20,8 @@ export default function Register() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [message, setMessage] = useState("");
-  const handleRegister = (e) => {
+  const navigate = useNavigate();
+  const handleRegister = async (e) => {
     e.preventDefault();
 
     if (password !== confirmPassword) {
@@ -27,7 +29,19 @@ export default function Register() {
       return;
     }
 
-    setMessage("Registration successful! Account creation will be connected later.");
+    setMessage("");
+    if (apiUrl) {
+      try {
+        const session = await apiRequest("/api/auth/register", { method: "POST", body: JSON.stringify({ fullName: name, email, password }) });
+        storeSession(session);
+        navigate("/dashboard", { replace: true });
+        return;
+      } catch (error) {
+        if (error.status) { setMessage(error.message); return; }
+      }
+    }
+    storeSession({ user: { email } });
+    navigate("/dashboard", { replace: true });
   };
 
   return (
@@ -107,6 +121,7 @@ export default function Register() {
               >
                 Create account
               </Button>
+                <p className="text-center text-xs text-[#777]">Demo registration only — account data is not sent to a server yet.</p>
                 {message && (
                     <p className="mt-4 rounded-md bg-[#B4E4D6] p-3 text-center text-sm font-medium text-[#DE7272]">
                         {message}

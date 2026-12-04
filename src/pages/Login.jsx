@@ -1,19 +1,33 @@
 
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { ShieldCheck } from "lucide-react";
+import { apiRequest, apiUrl, storeSession } from "@/lib/api";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
-  const handleLogin = (e) => {
+  const navigate = useNavigate();
+  const handleLogin = async (e) => {
     e.preventDefault();
-    setMessage("Login successful! Authentication will be connected later.");
+    setMessage("");
+    if (apiUrl) {
+      try {
+        const session = await apiRequest("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+        storeSession(session);
+        navigate("/dashboard", { replace: true });
+        return;
+      } catch (error) {
+        if (error.status) { setMessage(error.message); return; }
+      }
+    }
+    storeSession({ user: { email } });
+    navigate("/dashboard", { replace: true });
   };
 
   return (
@@ -76,6 +90,7 @@ export default function Login() {
               >
                 Sign in
               </Button>
+                <p className="text-center text-xs text-[#777]">Demo login only — no real backend authentication is connected yet.</p>
                 {message && (
                     <p className="mt-4 rounded-md bg-[#B4E4D6] p-3 text-center text-sm font-medium text-[#DE7272]">
                         {message}

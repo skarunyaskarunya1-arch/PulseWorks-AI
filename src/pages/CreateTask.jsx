@@ -5,6 +5,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ClipboardList, ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
+import { apiRequest, apiUrl } from "@/lib/api";
 
 // Zod validation schema
 const taskSchema = z.object({
@@ -31,7 +32,16 @@ export default function CreateTask() {
     },
   });
 
-  const onSubmit = (data) => {
+  const onSubmit = async (data) => {
+  if (apiUrl) {
+    try {
+      await apiRequest("/api/tasks", { method: "POST", body: JSON.stringify(data) });
+      navigate("/tasks");
+      return;
+    } catch {
+      // Keep the local demo usable when the optional API is offline.
+    }
+  }
   const existingTasks = JSON.parse(
     localStorage.getItem("pulseworks_tasks") || "[]"
   );
