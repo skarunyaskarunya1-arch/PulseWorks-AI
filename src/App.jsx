@@ -11,12 +11,11 @@ import Settings from "./pages/Settings";
 import Tasks from "./pages/Tasks";
 import ProtectedRoute from "./components/ProtectedRoute";
 import WorkspaceShell from "./components/WorkspaceShell";
-import SystemBanner from "./components/ui/SystemBanner";
+import ManagerRoute from "./components/ManagerRoute";
 
 export default function App() {
   return (
     <BrowserRouter>
-      <SystemBanner />
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
@@ -25,7 +24,9 @@ export default function App() {
           <Route element={<WorkspaceShell />}>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/tasks" element={<Tasks />} />
-            <Route path="/create-task" element={<CreateTask />} />
+            <Route element={<ManagerRoute />}>
+              <Route path="/create-task" element={<CreateTask />} />
+            </Route>
             <Route path="/projects" element={<Projects />} />
             <Route path="/activity" element={<Activity />} />
             <Route path="/settings" element={<Settings />} />

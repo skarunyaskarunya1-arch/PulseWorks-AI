@@ -90,7 +90,7 @@ export default function Login() {
               >
                 Sign in
               </Button>
-                <p className="text-center text-xs text-[#777]">Demo login only — no real backend authentication is connected yet.</p>
+                <p className="text-center text-xs text-[#777]">Managers can manage tasks; employees have view-only access.</p>
                 {message && (
                     <p className="mt-4 rounded-md bg-[#B4E4D6] p-3 text-center text-sm font-medium text-[#DE7272]">
                         {message}

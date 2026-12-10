@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -15,31 +15,41 @@ const taskSchema = z.object({
   priority: z.enum(["Low", "Medium", "High"]),
   dueDate: z.string().min(1, "Please select a due date"),
   status: z.enum(["Pending", "In Progress", "Completed"]),
+  project: z.string().min(1, "Select a project"),
 });
 
 export default function CreateTask() {
   const [submitted, setSubmitted] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [projects, setProjects] = useState([]);
   const navigate = useNavigate();
   const {
     register,
     handleSubmit,
     formState: { errors },
+    watch,
   } = useForm({
     resolver: zodResolver(taskSchema),
     defaultValues: {
       priority: "Medium",
       status: "Pending",
+      project: "",
     },
   });
+  const watchProject = watch("project");
+  const selectedProject = projects.find((project) => project._id === watchProject);
+  useEffect(() => { if (apiUrl) apiRequest("/api/projects").then(setProjects).catch(() => undefined); }, []);
 
   const onSubmit = async (data) => {
+  setErrorMessage("");
   if (apiUrl) {
     try {
       await apiRequest("/api/tasks", { method: "POST", body: JSON.stringify(data) });
       navigate("/tasks");
       return;
-    } catch {
-      // Keep the local demo usable when the optional API is offline.
+    } catch (error) {
+      setErrorMessage(error.message);
+      return;
     }
   }
   const existingTasks = JSON.parse(
@@ -131,12 +141,20 @@ export default function CreateTask() {
           </div>
 
           <div>
+            <label className={labelStyle}>Project</label>
+            <select {...register("project")} className={fieldStyle}>
+              <option value="">Select a project</option>
+              {projects.map((project) => <option key={project._id} value={project._id}>{project.name}</option>)}
+            </select>
+            {errors.project && <p className={errorStyle}>{errors.project.message}</p>}
+          </div>
+
+          <div>
             <label className={labelStyle}>Assigned Employee</label>
-            <input
-              {...register("employee")}
-              placeholder="Enter employee name"
-              className={fieldStyle}
-            />
+            <select {...register("employee")} className={fieldStyle} disabled={!selectedProject}>
+              <option value="">{selectedProject ? "Select a project member" : "Select a project first"}</option>
+              {selectedProject?.members?.map((member) => <option key={member._id} value={member.email}>{member.fullName} · {member.email}</option>)}
+            </select>
             {errors.employee && (
               <p className={errorStyle}>{errors.employee.message}</p>
             )}
@@ -189,6 +207,7 @@ export default function CreateTask() {
               Task validated and submitted successfully!
             </p>
           )}
+          {errorMessage && <p className="rounded-md bg-[#FFF6A9] p-3 text-center text-sm font-medium text-[#292B26]">{errorMessage}</p>}
         </form>
       </div>
     </main>

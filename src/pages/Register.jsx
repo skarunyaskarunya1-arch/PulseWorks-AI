@@ -121,7 +121,7 @@ export default function Register() {
               >
                 Create account
               </Button>
-                <p className="text-center text-xs text-[#777]">Demo registration only — account data is not sent to a server yet.</p>
+                <p className="text-center text-xs text-[#777]">New accounts are employees by default.</p>
                 {message && (
                     <p className="mt-4 rounded-md bg-[#B4E4D6] p-3 text-center text-sm font-medium text-[#DE7272]">
                         {message}

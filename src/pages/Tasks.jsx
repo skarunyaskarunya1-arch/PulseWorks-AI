@@ -1,96 +1,43 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ClipboardList, Filter, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ClipboardList, Plus } from "lucide-react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, apiUrl } from "@/lib/api";
+import { connectWorkspaceSocket } from "@/lib/socket";
+
+const columns = ["Pending", "In Progress", "Completed"];
+const localTasks = (manager, email) => { const tasks = JSON.parse(localStorage.getItem("pulseworks_tasks") || "[]"); return manager ? tasks : tasks.filter((task) => task.assignedTo === email); };
 
 export default function Tasks() {
-  const [tasks, setTasks] = useState(() => JSON.parse(localStorage.getItem("pulseworks_tasks") || "[]"));
+  const manager = localStorage.getItem("pulseworks_role") === "manager";
+  const email = localStorage.getItem("pulseworks_demo_email") || "";
+  const fullName = localStorage.getItem("pulseworks_demo_name") || "";
+  const [tasks, setTasks] = useState(() => localTasks(manager, email));
+  const [editing, setEditing] = useState(null);
+  const [query, setQuery] = useState("");
+  const [priority, setPriority] = useState("All priorities");
+  const [project, setProject] = useState("All projects");
+  const [message, setMessage] = useState("");
+  const [due, setDue] = useState("Any due date");
+  const [sort, setSort] = useState("Newest");
 
   useEffect(() => {
-    if (import.meta.env.VITE_API_URL) {
-      apiRequest("/api/tasks")
-        .then(setTasks)
-        .catch(() => undefined);
-    }
+    if (apiUrl) apiRequest("/api/tasks").then(setTasks).catch((error) => setMessage(error.message));
+    return connectWorkspaceSocket((changed) => setTasks((items) => changed?._deleted ? items.filter((item) => item._id !== changed._id) : items.some((item) => item._id === changed?._id) ? items.map((item) => item._id === changed._id ? changed : item) : [...items, changed]), () => undefined);
   }, []);
 
+  const projects = useMemo(() => [...new Map(tasks.filter((task) => task.project?.name).map((task) => [task.project._id, task.project])).values()], [tasks]);
+  const filtered = useMemo(() => tasks.filter((task) => { const days = task.dueDate ? Math.ceil((new Date(`${task.dueDate}T23:59:59`) - new Date()) / 86400000) : 999; return (!query || `${task.title} ${task.description} ${task.employee}`.toLowerCase().includes(query.toLowerCase())) && (priority === "All priorities" || task.priority === priority) && (project === "All projects" || task.project?._id === project) && (due === "Any due date" || (due === "Due soon" && days >= 0 && days <= 7) || (due === "Overdue" && days < 0)); }).sort((a, b) => sort === "Due soon" ? new Date(a.dueDate) - new Date(b.dueDate) : new Date(b.createdAt || 0) - new Date(a.createdAt || 0)), [tasks, query, priority, project, due, sort]);
+  const saveTask = async (event) => { event.preventDefault(); try { const { title, description, status, priority: taskPriority, dueDate, employee, project: taskProject } = editing; const saved = await apiRequest(`/api/tasks/${editing._id}`, { method: "PUT", body: JSON.stringify({ title, description, status, priority: taskPriority, dueDate, employee, project: taskProject }) }); setTasks((items) => items.map((task) => task._id === saved._id ? saved : task)); setEditing(null); } catch (error) { setMessage(error.message); } };
+  const updateStatus = async (task, status) => { try { const saved = apiUrl ? await apiRequest(`/api/tasks/${task._id}`, { method: "PUT", body: JSON.stringify({ status }) }) : { ...task, status }; setTasks((items) => items.map((item) => item._id === task._id ? saved : item)); } catch (error) { setMessage(error.message); } };
+  const removeTask = async (id) => { try { await apiRequest(`/api/tasks/${id}`, { method: "DELETE" }); setTasks((items) => items.filter((task) => task._id !== id)); } catch (error) { setMessage(error.message); } };
+  const assignedToEmployee = (task) => !manager && (task.assignedTo?.email?.toLowerCase() === email.toLowerCase() || task.assignedTo === email || (!task.assignedTo && [email, fullName].some((value) => value.toLowerCase() === task.employee?.toLowerCase())));
 
-  return (
-    <main className="min-h-screen bg-[#FFF6F0] px-6 py-12 text-[#292B26]">
-      <div className="mx-auto max-w-6xl">
-
-        <Link to="/" className="mb-8 inline-flex items-center gap-2 text-sm text-[#DE7272]">
-          <ArrowLeft size={16} />
-          Back to Home
-        </Link>
-
-        <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-[#DE7272]">
-              Workspace Management
-            </p>
-            <h1 className="mt-3 font-serif text-4xl font-semibold">
-              My Tasks
-            </h1>
-            <p className="mt-2 text-sm text-[#77776E]">
-              View and manage your saved tasks.
-            </p>
-          </div>
-
-          <Link
-            to="/create-task"
-            className="inline-flex items-center gap-2 rounded-md bg-[#DE7272] px-5 py-3 text-sm font-semibold text-white hover:bg-[#29392E]"
-          >
-            <Plus size={17} />
-            Create New Task
-          </Link>
-        </div>
-
-        <div className="mb-6 rounded-lg border border-[#DE7272]/15 bg-white p-5">
-          <p className="text-sm text-[#77776E]">Total Tasks</p>
-          <h2 className="mt-2 text-3xl font-bold">{tasks.length}</h2>
-        </div>
-
-        {tasks.length === 0 ? (
-          <div className="rounded-xl border border-[#DE7272]/15 bg-white p-12 text-center">
-            <ClipboardList size={40} className="mx-auto text-[#DE7272]" />
-            <h2 className="mt-4 text-xl font-semibold">No tasks yet</h2>
-            <p className="mt-2 text-sm text-[#77776E]">
-              Create your first task to see it here.
-            </p>
-          </div>
-        ) : (
-          <div className="grid gap-5 md:grid-cols-2">
-            {tasks.map((task) => (
-              <div
-                key={task.id}
-                className="rounded-xl border border-[#DE7272]/15 bg-white p-6 shadow-sm"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <h2 className="text-lg font-semibold">{task.title}</h2>
-                  <span className="rounded-full bg-[#FFF6A9] px-3 py-1 text-xs font-semibold">
-                    {task.priority}
-                  </span>
-                </div>
-
-                <p className="mt-3 text-sm leading-6 text-[#77776E]">
-                  {task.description}
-                </p>
-
-                <div className="mt-5 space-y-2 border-t border-[#DE7272]/10 pt-4 text-sm">
-                  <p><strong>Assigned to:</strong> {task.employee}</p>
-                  <p><strong>Due date:</strong> {task.dueDate}</p>
-                  <p><strong>Status:</strong> {task.status}</p>
-                  <p className="text-xs text-[#999]">
-                    Created: {task.createdAt}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
-      </div>
-    </main>
-  );
+  return <main className="text-[#292B26]"><div className="mx-auto max-w-7xl">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#DE7272]">Pulse board / workflow</p><h1 className="mt-3 text-4xl font-bold">My Tasks</h1><p className="mt-2 text-sm text-[#77776E]">A focused project flow for planning, momentum, and delivery.</p></div>{manager && <Link to="/create-task" className="inline-flex items-center gap-2 rounded-xl bg-[#DE7272] px-5 py-3 text-sm font-semibold text-white"><Plus size={17} />Create task</Link>}</div>
+    {message && <p className="mb-5 rounded-lg bg-[#FFF6A9] px-4 py-3 text-sm">{message}</p>}
+    <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-[#292B26]/10 bg-white p-3 shadow-sm"><div className="relative min-w-[220px] flex-1"><Search className="absolute left-3 top-2.5 text-[#999]" size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks, people, or notes" className="w-full rounded-lg bg-[#F8F8F4] py-2.5 pl-10 pr-3 text-sm outline-none focus:ring-2 focus:ring-[#DE7272]/30" /></div><div className="flex flex-wrap items-center gap-2 text-sm text-[#77776E]"><Filter size={16} /><select value={priority} onChange={(event) => setPriority(event.target.value)} className="rounded-lg border border-[#292B26]/10 px-3 py-2.5"><option>All priorities</option><option>High</option><option>Medium</option><option>Low</option></select><select value={project} onChange={(event) => setProject(event.target.value)} className="rounded-lg border border-[#292B26]/10 px-3 py-2.5"><option value="All projects">All projects</option>{projects.map((item) => <option key={item._id} value={item._id}>{item.name}</option>)}</select><select value={due} onChange={(event) => setDue(event.target.value)} className="rounded-lg border border-[#292B26]/10 px-3 py-2.5"><option>Any due date</option><option>Due soon</option><option>Overdue</option></select><select value={sort} onChange={(event) => setSort(event.target.value)} className="rounded-lg border border-[#292B26]/10 px-3 py-2.5"><option>Newest</option><option>Due soon</option></select></div></div>
+    {editing && <form onSubmit={saveTask} className="mb-6 rounded-2xl border border-[#DE7272]/20 bg-white p-5 shadow-sm"><div className="mb-4 flex justify-between"><h2 className="font-bold">Edit task</h2><button type="button" onClick={() => setEditing(null)}><X size={18} /></button></div><div className="grid gap-3 sm:grid-cols-2"><input value={editing.title} onChange={(event) => setEditing({ ...editing, title: event.target.value })} className="rounded-lg border p-2.5" placeholder="Title" /><select value={editing.status} onChange={(event) => setEditing({ ...editing, status: event.target.value })} className="rounded-lg border p-2.5"><option>Pending</option><option>In Progress</option><option>Completed</option></select><textarea value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} className="rounded-lg border p-2.5 sm:col-span-2" rows={2} placeholder="Description" /></div><button className="mt-4 rounded-lg bg-[#292B26] px-4 py-2 text-sm font-semibold text-white">Save changes</button></form>}
+    <div className="grid gap-5 xl:grid-cols-3">{columns.map((column) => { const columnTasks = filtered.filter((task) => task.status === column); const color = column === "Pending" ? "#FFCA88" : column === "In Progress" ? "#B4E4D6" : "#FFF6A9"; return <section key={column} className="min-h-[360px] rounded-2xl bg-[#F8F8F4] p-3"><div className="mb-3 flex items-center justify-between px-2"><div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full" style={{ backgroundColor: color }} /><h2 className="font-bold">{column}</h2></div><span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-[#77776E]">{columnTasks.length}</span></div><div className="space-y-3">{columnTasks.map((task) => <article key={task._id || task.id} className="rounded-xl border border-[#292B26]/10 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"><div className="flex items-start justify-between gap-2"><div><p className="text-[11px] font-bold uppercase tracking-wide text-[#999]">{task.project?.name || "Workspace task"}</p><h3 className="mt-1 font-semibold">{task.title}</h3></div>{manager && <div className="flex gap-2"><button onClick={() => setEditing(task)} aria-label="Edit task" className="text-[#999] hover:text-[#DE7272]"><Pencil size={15} /></button><button onClick={() => removeTask(task._id)} aria-label="Delete task" className="text-[#999] hover:text-[#DE7272]"><Trash2 size={15} /></button></div>}</div><p className="mt-3 line-clamp-2 text-sm leading-5 text-[#77776E]">{task.description}</p><div className="mt-4 flex flex-wrap items-center gap-2 text-xs"><span className={`rounded-full px-2 py-1 font-semibold ${task.priority === "High" ? "bg-[#DE7272]/15 text-[#b84e4e]" : "bg-[#F8F8F4] text-[#77776E]"}`}>{task.priority}</span><span className="text-[#55564f]">Assigned to: <strong>{task.assignedTo?.fullName || task.employee || "Unassigned"}</strong></span><span className="text-[#999]">Due {task.dueDate}</span></div>{assignedToEmployee && <select value={task.status} onChange={(event) => updateStatus(task, event.target.value)} className="mt-4 w-full rounded-lg border border-[#292B26]/10 p-2 text-xs"><option>Pending</option><option>In Progress</option><option>Completed</option></select>}</article>)}{columnTasks.length === 0 && <div className="rounded-xl border border-dashed border-[#292B26]/10 p-8 text-center text-xs text-[#999]">Nothing here yet</div>}</div></section>; })}</div>
+    {tasks.length === 0 && <div className="mt-6 rounded-2xl border border-dashed border-[#DE7272]/40 bg-white p-12 text-center"><ClipboardList size={40} className="mx-auto text-[#DE7272]" /><h2 className="mt-4 text-xl font-semibold">No tasks yet</h2></div>}
+  </div></main>;
 }
