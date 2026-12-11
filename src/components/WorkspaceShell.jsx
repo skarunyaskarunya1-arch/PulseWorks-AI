@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Activity, CheckSquare, FolderKanban, LayoutDashboard, LogOut, Plus, Settings, ShieldCheck } from "lucide-react";
+import { Activity, BrainCircuit, CheckSquare, FolderKanban, LayoutDashboard, LogOut, Plus, Settings, ShieldCheck } from "lucide-react";
 import { connectWorkspaceSocket } from "@/lib/socket";
 import SystemBanner from "@/components/ui/SystemBanner";
 
 const navigation = [
   ["Overview", "/dashboard", LayoutDashboard],
+  ["AI Assistant", "/ai-assistant", BrainCircuit],
   ["My Tasks", "/tasks", CheckSquare],
   ["Create Task", "/create-task", Plus, "manager"],
   ["Projects", "/projects", FolderKanban],
@@ -57,7 +58,7 @@ export default function WorkspaceShell() {
       <main className="min-w-0 flex-1 lg:ml-64">
         <SystemBanner />
         <div className="flex items-center justify-between border-b border-[#292B26]/10 bg-white px-5 py-4 sm:px-8">
-          <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#DE7272]">Authenticated workspace</p><p className="mt-1 text-xs text-[#77776E]">Demo mode · changes are saved locally in this browser</p></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#DE7272]">Authenticated workspace</p><p className="mt-1 text-xs text-[#77776E]">Signed in to your account </p></div>
           <button onClick={logout} className="flex items-center gap-2 rounded-lg border border-[#292B26]/10 px-3 py-2 text-sm font-semibold hover:bg-[#FFF6A9] lg:hidden"><LogOut size={16} /><span className="hidden sm:inline">Log out</span></button>
         </div>
         <div className="p-5 sm:p-8"><Outlet /></div>

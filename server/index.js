@@ -98,6 +98,8 @@ const isDatabaseReady = () => mongoose.connection.readyState === 1;
 const isId = (value) => mongoose.isValidObjectId(value);
 const sendValidationError = (res, message) => res.status(400).json({ message });
 const getToken = (req) => req.headers.authorization?.startsWith("Bearer ") ? req.headers.authorization.slice(7) : null;
+const isStrongPassword = (p) => typeof p === "string" && /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(p);
+const passwordRule = "Password needs 8+ characters with uppercase, lowercase, number and symbol.";
 
 function signUser(user) {
   return jwt.sign({ sub: user._id.toString(), role: normalizedRole(user.role) }, jwtSecret, { expiresIn: "2h" });
@@ -140,7 +142,7 @@ app.post("/api/auth/register", async (req, res, next) => {
   try {
     if (!requireDatabase(res)) return;
     const { fullName, email, password } = req.body;
-    if (!fullName || !email || !password || password.length < 8) return sendValidationError(res, "Full name, email, and an 8-character password are required.");
+    if (!fullName || !email || !isStrongPassword(password)) return sendValidationError(res, `Full name and email are required. ${passwordRule}`);
     const normalizedEmail = String(email).toLowerCase().trim();
     if (await User.exists({ email: normalizedEmail })) return res.status(409).json({ message: "An account with that email already exists." });
     const user = await User.create({ fullName, email: normalizedEmail, password: await bcrypt.hash(password, 12), role: normalizedEmail === managerEmail ? "manager" : "employee" });
@@ -174,7 +176,7 @@ app.get("/api/auth/me", requireAuth, (req, res) => res.json({ user: req.user.toS
 app.put("/api/auth/password", requireAuth, async (req, res, next) => {
   try {
     const { currentPassword, newPassword } = req.body;
-    if (!currentPassword || !newPassword || newPassword.length < 8) return sendValidationError(res, "Current password and a new password with at least 8 characters are required.");
+        if (!currentPassword || !isStrongPassword(newPassword)) return sendValidationError(res, `Current password is required. ${passwordRule}`);
     if (currentPassword === newPassword) return sendValidationError(res, "New password must be different from the current password.");
     const user = await User.findById(req.user._id).select("+password");
     if (!(await bcrypt.compare(currentPassword, user.password))) return res.status(401).json({ message: "Current password is incorrect." });
@@ -228,16 +230,58 @@ app.delete("/api/tasks/:id", requireAuth, requireManager, async (req, res, next)
   try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid task id."); const task = await Task.findByIdAndDelete(req.params.id); if (!task) return res.status(404).json({ message: "Task not found." }); emitTaskChange(task, "task:deleted"); res.json({ message: "Task deleted." }); } catch (error) { next(error); }
 });
 
+const aiFailure = (status) => {
+  if (status === 400 || status === 401 || status === 403) return "Gemini rejected the request. Check the API key and model name.";
+  if (status === 404) return "Gemini model not found. Check OPENAI_MODEL.";
+  if (status === 429) return "Gemini free limit reached. Wait and try again.";
+  return "Gemini is temporarily unavailable. Try again shortly.";
+};
+
+async function askAI(system, user) {
+  const baseUrl = process.env.OPENAI_BASE_URL || "https://generativelanguage.googleapis.com/v1beta/openai/";
+  const response = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model: process.env.OPENAI_MODEL || "gemini-3.5-flash-lite",
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+      max_tokens: 2000,
+    }),
+  });
+  if (!response.ok) {
+    logger.error("ai_request_failed", { status: response.status, body: await response.text() });
+    return { error: aiFailure(response.status) };
+  }
+  const data = await response.json();
+  const text = data.choices?.[0]?.message?.content;
+  return text ? { text } : { error: "The AI service returned no answer." };
+}
+
 app.post("/api/ai/insights", requireAuth, async (req, res, next) => {
   try {
     const tasks = Array.isArray(req.body.tasks) ? req.body.tasks.slice(0, 100).map(({ title, status, description }) => ({ title, status, description })) : [];
     if (!process.env.OPENAI_API_KEY) return res.status(503).json({ message: "AI is not configured. Add OPENAI_API_KEY to the server .env file." });
-    const response = await fetch("https://api.openai.com/v1/responses", { method: "POST", headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ model: process.env.OPENAI_MODEL || "gpt-4o-mini", instructions: "You are PulseWorks AI, a concise project operations assistant. Give one practical paragraph of task prioritization advice. Do not invent facts.", input: JSON.stringify(tasks), max_output_tokens: 180 }) });
-    if (!response.ok) return res.status(502).json({ message: "The AI service could not respond right now." });
-    const data = await response.json();
-    const insight = data.output_text || data.output?.flatMap((item) => item.content || []).find((item) => item.text)?.text;
-    if (!insight) return res.status(502).json({ message: "The AI service returned no insight." });
-    res.json({ insight });
+    const { text, error } = await askAI("You are PulseWorks AI, a concise project operations assistant. Give one practical paragraph of task prioritization advice. Do not invent facts.", JSON.stringify(tasks));
+    if (error) return res.status(502).json({ message: error });
+    res.json({ insight: text });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
+  try {
+    const question = String(req.body.question || "").trim();
+    if (!question || question.length > 1000) return sendValidationError(res, "Ask a question between 1 and 1000 characters.");
+    const tasks = Array.isArray(req.body.tasks) ? req.body.tasks.slice(0, 50).map(({ title, status, priority }) => ({ title, status, priority })) : [];
+    const q = question.toLowerCase();
+    if (q.includes("task") && (q.includes("how many") || q.includes("left") || q.includes("remain"))) {
+      const completed = tasks.filter((task) => task.status === "Completed").length;
+      const remaining = tasks.length - completed;
+      return res.json({ answer: `You have ${remaining} task${remaining === 1 ? "" : "s"} left to complete (${completed} completed out of ${tasks.length}).` });
+    }
+    if (!process.env.OPENAI_API_KEY) return res.status(503).json({ message: "AI is not configured. Add OPENAI_API_KEY to the server .env file." });
+    const { text, error } = await askAI("You are PulseWorks AI, a helpful workplace assistant. Answer clearly and concisely. Use workspace context only when relevant, never invent task or company facts, and say when you do not know.", `Workspace task context:\n${JSON.stringify(tasks)}\n\nUser question:\n${question}`);
+    if (error) return res.status(502).json({ message: error });
+    res.json({ answer: text });
   } catch (error) { next(error); }
 });
 
@@ -259,10 +303,9 @@ app.delete("/api/projects/:id", requireAuth, requireManager, async (req, res, ne
 
 app.get("/api/users", requireAuth, async (_req, res, next) => { try { if (!requireDatabase(res)) return; res.json((await User.find().sort({ createdAt: -1 })).map((user) => user.toSafeJSON())); } catch (error) { next(error); } });
 app.get("/api/users/:id", requireAuth, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const user = await User.findById(req.params.id); if (!user) return res.status(404).json({ message: "User not found." }); res.json(user.toSafeJSON()); } catch (error) { next(error); } });
-app.post("/api/users", requireAuth, async (req, res, next) => { try { if (!requireDatabase(res)) return; const { fullName, email, password } = req.body; if (!fullName || !email || !password) return sendValidationError(res, "Full name, email, and password are required."); const user = await User.create({ fullName, email: String(email).toLowerCase().trim(), password: await bcrypt.hash(password, 12) }); res.status(201).json(user.toSafeJSON()); } catch (error) { next(error); } });
-app.put("/api/users/:id", requireAuth, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const updates = { ...req.body }; if (updates.password) updates.password = await bcrypt.hash(updates.password, 12); const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true }).select("+password"); if (!user) return res.status(404).json({ message: "User not found." }); res.json(user.toSafeJSON()); } catch (error) { next(error); } });
-app.delete("/api/users/:id", requireAuth, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const user = await User.findByIdAndDelete(req.params.id); if (!user) return res.status(404).json({ message: "User not found." }); res.json({ message: "User deleted." }); } catch (error) { next(error); } });
-
+app.post("/api/users", requireAuth, requireManager, async (req, res, next) => { try { if (!requireDatabase(res)) return; const { fullName, email, password } = req.body; if (!fullName || !email || !isStrongPassword(password)) return sendValidationError(res, `Full name and email are required. ${passwordRule}`); const user = await User.create({ fullName, email: String(email).toLowerCase().trim(), password: await bcrypt.hash(password, 12) }); res.status(201).json(user.toSafeJSON()); } catch (error) { next(error); } });
+app.put("/api/users/:id", requireAuth, requireManager, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const updates = { ...req.body }; if (updates.password) { if (!isStrongPassword(updates.password)) return sendValidationError(res, passwordRule); updates.password = await bcrypt.hash(updates.password, 12); } const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true }); if (!user) return res.status(404).json({ message: "User not found." }); res.json(user.toSafeJSON()); } catch (error) { next(error); } });
+app.delete("/api/users/:id", requireAuth, requireManager, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const user = await User.findByIdAndDelete(req.params.id); if (!user) return res.status(404).json({ message: "User not found." }); res.json({ message: "User deleted." }); } catch (error) { next(error); } });
 function uploadToCloudinary(buffer, folder) {
   return new Promise((resolve, reject) => cloudinary.uploader.upload_stream({ folder, resource_type: "image" }, (error, result) => error ? reject(error) : resolve(result)).end(buffer));
 }

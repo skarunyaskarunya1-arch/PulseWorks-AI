@@ -1,8 +1,23 @@
-
+import { useEffect, useState } from "react";
 import { Navigate, Outlet } from "react-router-dom";
+import { apiRequest, storeSession } from "@/lib/api";
 
 export default function ProtectedRoute() {
-  const isLoggedIn = localStorage.getItem("pulseworks_logged_in") === "true";
+  const token = localStorage.getItem("pulseworks_token");
+  const [status, setStatus] = useState("checking");
 
-  return isLoggedIn ? <Outlet /> : <Navigate to="/login" replace />;
+  useEffect(() => {
+    if (!token) return;
+    apiRequest("/api/auth/me")
+      .then(({ user }) => {
+        storeSession({ user });
+        setStatus("ok");
+      })
+      .catch((error) => setStatus(error.message));
+  }, [token]);
+
+  if (!token) return <Navigate to="/login" replace />;
+  if (status === "checking") return <p className="p-8">Checking your session...</p>;
+  if (status !== "ok") return <p className="p-8">{status}</p>;
+  return <Outlet />;
 }

@@ -1,6 +1,7 @@
 
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Activity from "./pages/Activity";
+import AiAssistant from "./pages/AiAssistant";
 import CreateTask from "./pages/CreateTask";
 import Dashboard from "./pages/Dashboard";
 import Landing from "./pages/Landing";
@@ -13,6 +14,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import WorkspaceShell from "./components/WorkspaceShell";
 import ManagerRoute from "./components/ManagerRoute";
 
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -23,6 +25,7 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route element={<WorkspaceShell />}>
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/ai-assistant" element={<AiAssistant />} />
             <Route path="/tasks" element={<Tasks />} />
             <Route element={<ManagerRoute />}>
               <Route path="/create-task" element={<CreateTask />} />

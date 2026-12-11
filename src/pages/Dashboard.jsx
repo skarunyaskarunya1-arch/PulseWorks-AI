@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
 } from "lucide-react";
 import { apiRequest, apiUrl } from "@/lib/api";
-import AiWorkspacePanel from "@/components/AiWorkspacePanel";
 
 export default function Dashboard() {
   const [tasks, setTasks] = useState([]);
@@ -27,8 +26,6 @@ export default function Dashboard() {
         <div className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {stats.map(([label, value, color]) => <div key={label} className="rounded-2xl border border-[#292B26]/10 bg-white p-5 shadow-[0_8px_25px_rgba(41,43,38,.05)] transition hover:-translate-y-1"><div className="flex items-center justify-between"><p className="text-sm text-[#77776E]">{label}</p><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: color }} /></div><p className="mt-3 text-3xl font-bold" style={{ color }}>{value}</p><p className="mt-1 text-xs text-[#999]">Live workspace count</p></div>)}
         </div>
-
-        <AiWorkspacePanel tasks={tasks} />
 
         <div className="mt-8 grid gap-6 md:grid-cols-3">
 

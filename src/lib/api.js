@@ -1,6 +1,6 @@
 import axios from "axios";
 
-export const apiUrl = import.meta.env.VITE_API_URL;
+export const apiUrl = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
 
 export async function apiRequest(path, options = {}) {
   if (!apiUrl) throw new Error("API is not configured");
@@ -21,7 +21,9 @@ export async function apiRequest(path, options = {}) {
       ["pulseworks_logged_in", "pulseworks_demo_email", "pulseworks_demo_name", "pulseworks_role", "pulseworks_token"].forEach((key) => localStorage.removeItem(key));
       if (!window.location.pathname.startsWith("/login")) window.location.assign("/login?expired=1");
     }
-    const error = new Error(requestError.response?.data?.message || "Request failed");
+    const message = requestError.response?.data?.message
+      || (requestError.request ? "Cannot reach the PulseWorks API. Start the server or check VITE_API_URL." : "Request failed");
+    const error = new Error(message);
     error.status = requestError.response?.status;
     throw error;
   }
