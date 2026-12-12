@@ -14,7 +14,6 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import WorkspaceShell from "./components/WorkspaceShell";
 import ManagerRoute from "./components/ManagerRoute";
 
-
 export default function App() {
   return (
     <BrowserRouter>

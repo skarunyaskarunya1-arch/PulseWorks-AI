@@ -10,6 +10,7 @@ import multer from "multer";
 import { createServer } from "node:http";
 import { Server } from "socket.io";
 import logger from "./logger.js";
+import documentRoutes from "./documents.js";
 
 const app = express();
 const httpServer = createServer(app);
@@ -34,7 +35,16 @@ io.use((socket, next) => {
   try { const token = socket.handshake.auth?.token; const payload = jwt.verify(token, jwtSecret); socket.userId = payload.sub; socket.role = payload.role; next(); } catch { next(new Error("Unauthorized socket connection")); }
 });
 io.on("connection", (socket) => { socket.join(`user:${socket.userId}`); if (socket.role === "manager") socket.join("managers"); });
-const emitTaskChange = (task, event = "task:changed") => { io.to("managers").emit(event, task); if (task.assignedTo) io.to(`user:${task.assignedTo.toString()}`).emit(event, task); };
+const emitTaskChange = (task, event = "task:changed") => {
+  io.to("managers").emit(event, task);
+  const assigneeId = task.assignedTo?._id ?? task.assignedTo;
+  if (assigneeId) io.to(`user:${assigneeId.toString()}`).emit(event, task);
+};
+const populateTask = (task) =>
+  task.populate([
+    { path: "assignedTo", select: "email fullName" },
+    { path: "project", select: "name status color" },
+  ]);
 const emitProjectChange = (project, event = "project:changed") => { io.to("managers").emit(event, project); (project.members || []).forEach((member) => io.to(`user:${member._id?.toString() || member.toString()}`).emit(event, project)); };
 
 cloudinary.config({
@@ -128,106 +138,123 @@ function requireManager(req, res, next) {
   next();
 }
 
-function requireDatabase(res) {
-  if (!isDatabaseReady()) {
-    res.status(503).json({ message: "MongoDB Atlas is not connected. Configure MONGODB_URI first." });
-    return false;
-  }
-  return true;
-}
-
+const db = (_req, res, next) => isDatabaseReady() ? next() : res.status(503).json({ message: "MongoDB Atlas is not connected. Configure MONGODB_URI first." });
+const validId = (name) => (req, res, next) => isId(req.params.id) ? next() : sendValidationError(res, `Invalid ${name} id.`);
+const notFound = (res, name) => res.status(404).json({ message: `${name} not found.` });
+// wraps each handler so errors reach the error handler (replaces try/catch in every route)
+const route = (method, path, ...handlers) => {
+  const handler = handlers.pop();
+  app[method](path, ...handlers, async (req, res, next) => { try { await handler(req, res); } catch (error) { next(error); } });
+};
+const findAssignee = (value) => User.findOne({ $or: [{ email: String(value).toLowerCase().trim() }, { fullName: { $regex: `^${String(value).trim()}$`, $options: "i" } }] });
+const isMember = (project, user) => project.members.some((member) => member.toString() === user._id.toString());
+const employeeIds = (ids) => User.find({ _id: { $in: ids }, role: { $in: ["employee", "user"] } }).distinct("_id");
+const hasCloudinary = () => process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET;
+const imageMessage = "Upload a JPG, JPEG, PNG, or WEBP image under 2 MB.";
+app.get("/", (_req, res) => res.json({ name: "PulseWorks API", status: "running", health: "/api/health" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true, database: isDatabaseReady() ? "mongodb-atlas" : "not-connected" }));
 
-app.post("/api/auth/register", async (req, res, next) => {
-  try {
-    if (!requireDatabase(res)) return;
-    const { fullName, email, password } = req.body;
-    if (!fullName || !email || !isStrongPassword(password)) return sendValidationError(res, `Full name and email are required. ${passwordRule}`);
-    const normalizedEmail = String(email).toLowerCase().trim();
-    if (await User.exists({ email: normalizedEmail })) return res.status(409).json({ message: "An account with that email already exists." });
-    const user = await User.create({ fullName, email: normalizedEmail, password: await bcrypt.hash(password, 12), role: normalizedEmail === managerEmail ? "manager" : "employee" });
-    res.status(201).json({ user: user.toSafeJSON(), token: signUser(user) });
-  } catch (error) { next(error); }
+// ---------- Auth ----------
+route("post", "/api/auth/register", db, async (req, res) => {
+  const { fullName, email, password } = req.body;
+  if (!fullName || !email || !isStrongPassword(password)) return sendValidationError(res, `Full name and email are required. ${passwordRule}`);
+  const normalizedEmail = String(email).toLowerCase().trim();
+  if (await User.exists({ email: normalizedEmail })) return res.status(409).json({ message: "An account with that email already exists." });
+  const user = await User.create({ fullName, email: normalizedEmail, password: await bcrypt.hash(password, 12), role: normalizedEmail === managerEmail ? "manager" : "employee" });
+  res.status(201).json({ user: user.toSafeJSON(), token: signUser(user) });
 });
 
-app.post("/api/auth/login", async (req, res, next) => {
-  try {
-    if (!requireDatabase(res)) return;
-    const user = await User.findOne({ email: String(req.body.email || "").toLowerCase().trim() }).select("+password");
-    if (!user) return res.status(401).json({ message: "Invalid email or password." });
-    if (user.lockUntil && user.lockUntil > new Date()) return res.status(423).json({ message: "Account temporarily blocked after three failed attempts.", retryAfterSeconds: Math.ceil((user.lockUntil - Date.now()) / 1000) });
-    if (user.lockUntil) { user.lockUntil = null; user.loginAttempts = 0; }
-    if (!(await bcrypt.compare(String(req.body.password || ""), user.password))) {
-      user.loginAttempts += 1;
-      if (user.loginAttempts >= 3) { user.lockUntil = new Date(Date.now() + 15 * 60 * 1000); await user.save(); return res.status(423).json({ message: "Account temporarily blocked after three failed attempts. Try again in 15 minutes.", retryAfterSeconds: 900 }); }
-      await user.save();
-      return res.status(401).json({ message: `Invalid email or password. ${3 - user.loginAttempts} attempt${3 - user.loginAttempts === 1 ? "" : "s"} remaining.` });
-    }
-    user.loginAttempts = 0;
-    user.lockUntil = null;
-    if (managerEmail && user.email === managerEmail && user.role !== "manager") { user.role = "manager"; await user.save(); }
-    else await user.save();
-    res.json({ user: user.toSafeJSON(), token: signUser(user) });
-  } catch (error) { next(error); }
+route("post", "/api/auth/login", db, async (req, res) => {
+  const user = await User.findOne({ email: String(req.body.email || "").toLowerCase().trim() }).select("+password");
+  if (!user) return res.status(401).json({ message: "Invalid email or password." });
+  if (user.lockUntil && user.lockUntil > new Date()) return res.status(423).json({ message: "Account temporarily blocked after three failed attempts.", retryAfterSeconds: Math.ceil((user.lockUntil - Date.now()) / 1000) });
+  if (user.lockUntil) { user.lockUntil = null; user.loginAttempts = 0; }
+  if (!(await bcrypt.compare(String(req.body.password || ""), user.password))) {
+    user.loginAttempts += 1;
+    const locked = user.loginAttempts >= 3;
+    if (locked) user.lockUntil = new Date(Date.now() + 15 * 60 * 1000);
+    await user.save();
+    if (locked) return res.status(423).json({ message: "Account temporarily blocked after three failed attempts. Try again in 15 minutes.", retryAfterSeconds: 900 });
+    const left = 3 - user.loginAttempts;
+    return res.status(401).json({ message: `Invalid email or password. ${left} attempt${left === 1 ? "" : "s"} remaining.` });
+  }
+  user.loginAttempts = 0;
+  user.lockUntil = null;
+  if (managerEmail && user.email === managerEmail) user.role = "manager";
+  await user.save();
+  res.json({ user: user.toSafeJSON(), token: signUser(user) });
 });
 
 app.get("/api/auth/me", requireAuth, (req, res) => res.json({ user: req.user.toSafeJSON() }));
 
-app.put("/api/auth/password", requireAuth, async (req, res, next) => {
-  try {
-    const { currentPassword, newPassword } = req.body;
-        if (!currentPassword || !isStrongPassword(newPassword)) return sendValidationError(res, `Current password is required. ${passwordRule}`);
-    if (currentPassword === newPassword) return sendValidationError(res, "New password must be different from the current password.");
-    const user = await User.findById(req.user._id).select("+password");
-    if (!(await bcrypt.compare(currentPassword, user.password))) return res.status(401).json({ message: "Current password is incorrect." });
-    user.password = await bcrypt.hash(newPassword, 12);
-    await user.save();
-    res.json({ message: "Password changed successfully." });
-  } catch (error) { next(error); }
+route("put", "/api/auth/password", requireAuth, async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  if (!currentPassword || !isStrongPassword(newPassword)) return sendValidationError(res, `Current password is required. ${passwordRule}`);
+  if (currentPassword === newPassword) return sendValidationError(res, "New password must be different from the current password.");
+  const user = await User.findById(req.user._id).select("+password");
+  if (!(await bcrypt.compare(currentPassword, user.password))) return res.status(401).json({ message: "Current password is incorrect." });
+  user.password = await bcrypt.hash(newPassword, 12);
+  await user.save();
+  res.json({ message: "Password changed successfully." });
 });
 
-app.get("/api/tasks", requireAuth, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; const query = isManager(req.user) ? {} : { $or: [{ assignedTo: req.user._id }, { assignedTo: { $exists: false }, employee: { $in: [req.user.email, req.user.fullName] } }] }; res.json(await Task.find(query).populate("assignedTo", "email fullName").populate("project", "name status color").sort({ createdAt: -1 }).lean()); } catch (error) { next(error); }
+// ---------- Tasks ----------
+route("get", "/api/tasks", requireAuth, db, async (req, res) => {
+  const query = isManager(req.user) ? {} : { $or: [{ assignedTo: req.user._id }, { assignedTo: { $exists: false }, employee: { $in: [req.user.email, req.user.fullName] } }] };
+  res.json(await Task.find(query).populate("assignedTo", "email fullName").populate("project", "name status color").sort({ createdAt: -1 }).lean());
 });
 
-app.get("/api/tasks/:id", requireAuth, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid task id."); const task = await Task.findById(req.params.id); if (!task || !canAccessTask(task, req.user)) return res.status(404).json({ message: "Task not found." }); res.json(task); } catch (error) { next(error); }
+route("get", "/api/tasks/:id", requireAuth, db, validId("task"), async (req, res) => {
+  const task = await Task.findById(req.params.id);
+  if (!task || !canAccessTask(task, req.user)) return notFound(res, "Task");
+  res.json(task);
 });
 
-app.post("/api/tasks", requireAuth, requireManager, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; const assignee = req.body.employee ? await User.findOne({ $or: [{ email: String(req.body.employee).toLowerCase().trim() }, { fullName: { $regex: `^${String(req.body.employee).trim()}$`, $options: "i" } }] }) : null; if (!assignee) return sendValidationError(res, "Assign the task to a registered employee name or email."); let project; if (req.body.project) { project = await Project.findOne({ _id: req.body.project, owner: req.user._id }); if (!project) return res.status(404).json({ message: "Project not found." }); if (!project.members.some((member) => member.toString() === assignee._id.toString())) return sendValidationError(res, "The employee must be allotted to this project first."); } const task = await Task.create({ ...req.body, owner: req.user._id, assignedTo: assignee._id, project: project?._id }); emitTaskChange(task); res.status(201).json(task); } catch (error) { next(error); }
+route("post", "/api/tasks", requireAuth, requireManager, db, async (req, res) => {
+  const assignee = req.body.employee ? await findAssignee(req.body.employee) : null;
+  if (!assignee) return sendValidationError(res, "Assign the task to a registered employee name or email.");
+  let project;
+  if (req.body.project) {
+    project = await Project.findOne({ _id: req.body.project, owner: req.user._id });
+    if (!project) return notFound(res, "Project");
+    if (!isMember(project, assignee)) return sendValidationError(res, "The employee must be allotted to this project first.");
+  }
+  const task = await Task.create({ ...req.body, owner: req.user._id, assignedTo: assignee._id, project: project?._id });
+  await populateTask(task);
+  emitTaskChange(task);
+  res.status(201).json(task);
 });
 
-app.put("/api/tasks/:id", requireAuth, async (req, res, next) => {
-  try {
-    if (!requireDatabase(res)) return;
-    if (!isId(req.params.id)) return sendValidationError(res, "Invalid task id.");
-    const task = await Task.findById(req.params.id);
-    if (!task) return res.status(404).json({ message: "Task not found." });
-    if (!isManager(req.user)) {
-      if (!canAccessTask(task, req.user)) return res.status(403).json({ message: "You can only update tasks assigned to you." });
-      if (!req.body.status || Object.keys(req.body).some((key) => key !== "status")) return res.status(403).json({ message: "Employees can update task status only." });
-      task.status = req.body.status;
-    } else {
-      const updates = { ...req.body };
-      delete updates.assignedTo;
-      if (updates.employee || updates.project) {
-        const assignee = await User.findOne({ $or: [{ email: String(updates.employee || task.employee).toLowerCase().trim() }, { fullName: { $regex: `^${String(updates.employee || task.employee).trim()}$`, $options: "i" } }] });
-        const projectId = updates.project || task.project;
-        const project = projectId ? await Project.findOne({ _id: projectId, owner: req.user._id }) : null;
-        if (!assignee || (project && !project.members.some((member) => member.toString() === assignee._id.toString()))) return sendValidationError(res, "The assignee must belong to the selected project.");
-        updates.assignedTo = assignee._id;
-      }
-      Object.assign(task, updates);
+route("put", "/api/tasks/:id", requireAuth, db, validId("task"), async (req, res) => {
+  const task = await Task.findById(req.params.id);
+  if (!task) return notFound(res, "Task");
+  if (!isManager(req.user)) {
+    if (!canAccessTask(task, req.user)) return res.status(403).json({ message: "You can only update tasks assigned to you." });
+    if (!req.body.status || Object.keys(req.body).some((key) => key !== "status")) return res.status(403).json({ message: "Employees can update task status only." });
+    task.status = req.body.status;
+  } else {
+    const updates = { ...req.body };
+    delete updates.assignedTo;
+    if (updates.employee || updates.project) {
+      const assignee = await findAssignee(updates.employee || task.employee);
+      const projectId = updates.project || task.project;
+      const project = projectId ? await Project.findOne({ _id: projectId, owner: req.user._id }) : null;
+      if (!assignee || (project && !isMember(project, assignee))) return sendValidationError(res, "The assignee must belong to the selected project.");
+      updates.assignedTo = assignee._id;
     }
-    await task.save();
-    emitTaskChange(task);
-    res.json(task);
-  } catch (error) { next(error); }
+    Object.assign(task, updates);
+  }
+  await task.save();
+  await populateTask(task);
+  emitTaskChange(task);
+  res.json(task);
 });
 
-app.delete("/api/tasks/:id", requireAuth, requireManager, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid task id."); const task = await Task.findByIdAndDelete(req.params.id); if (!task) return res.status(404).json({ message: "Task not found." }); emitTaskChange(task, "task:deleted"); res.json({ message: "Task deleted." }); } catch (error) { next(error); }
+route("delete", "/api/tasks/:id", requireAuth, requireManager, db, validId("task"), async (req, res) => {
+  const task = await Task.findByIdAndDelete(req.params.id);
+  if (!task) return notFound(res, "Task");
+  emitTaskChange(task, "task:deleted");
+  res.json({ message: "Task deleted." });
 });
 
 const aiFailure = (status) => {
@@ -257,94 +284,134 @@ async function askAI(system, user) {
   return text ? { text } : { error: "The AI service returned no answer." };
 }
 
-app.post("/api/ai/insights", requireAuth, async (req, res, next) => {
-  try {
-    const tasks = Array.isArray(req.body.tasks) ? req.body.tasks.slice(0, 100).map(({ title, status, description }) => ({ title, status, description })) : [];
-    if (!process.env.OPENAI_API_KEY) return res.status(503).json({ message: "AI is not configured. Add OPENAI_API_KEY to the server .env file." });
-    const { text, error } = await askAI("You are PulseWorks AI, a concise project operations assistant. Give one practical paragraph of task prioritization advice. Do not invent facts.", JSON.stringify(tasks));
-    if (error) return res.status(502).json({ message: error });
-    res.json({ insight: text });
-  } catch (error) { next(error); }
+const noAI = (res) => res.status(503).json({ message: "AI is not configured. Add OPENAI_API_KEY to the server .env file." });
+
+route("post", "/api/ai/insights", requireAuth, async (req, res) => {
+  const tasks = Array.isArray(req.body.tasks) ? req.body.tasks.slice(0, 100).map(({ title, status, description }) => ({ title, status, description })) : [];
+  if (!process.env.OPENAI_API_KEY) return noAI(res);
+  const { text, error } = await askAI("You are PulseWorks AI, a concise project operations assistant. Give one practical paragraph of task prioritization advice. Do not invent facts.", JSON.stringify(tasks));
+  if (error) return res.status(502).json({ message: error });
+  res.json({ insight: text });
 });
 
-app.post("/api/ai/chat", requireAuth, async (req, res, next) => {
-  try {
-    const question = String(req.body.question || "").trim();
-    if (!question || question.length > 1000) return sendValidationError(res, "Ask a question between 1 and 1000 characters.");
-    const tasks = Array.isArray(req.body.tasks) ? req.body.tasks.slice(0, 50).map(({ title, status, priority }) => ({ title, status, priority })) : [];
-    const q = question.toLowerCase();
-    if (q.includes("task") && (q.includes("how many") || q.includes("left") || q.includes("remain"))) {
-      const completed = tasks.filter((task) => task.status === "Completed").length;
-      const remaining = tasks.length - completed;
-      return res.json({ answer: `You have ${remaining} task${remaining === 1 ? "" : "s"} left to complete (${completed} completed out of ${tasks.length}).` });
-    }
-    if (!process.env.OPENAI_API_KEY) return res.status(503).json({ message: "AI is not configured. Add OPENAI_API_KEY to the server .env file." });
-    const { text, error } = await askAI("You are PulseWorks AI, a helpful workplace assistant. Answer clearly and concisely. Use workspace context only when relevant, never invent task or company facts, and say when you do not know.", `Workspace task context:\n${JSON.stringify(tasks)}\n\nUser question:\n${question}`);
-    if (error) return res.status(502).json({ message: error });
-    res.json({ answer: text });
-  } catch (error) { next(error); }
+route("post", "/api/ai/chat", requireAuth, async (req, res) => {
+  const question = String(req.body.question || "").trim();
+  if (!question || question.length > 1000) return sendValidationError(res, "Ask a question between 1 and 1000 characters.");
+  const tasks = Array.isArray(req.body.tasks) ? req.body.tasks.slice(0, 50).map(({ title, status, priority }) => ({ title, status, priority })) : [];
+  const q = question.toLowerCase();
+  if (q.includes("task") && (q.includes("how many") || q.includes("left") || q.includes("remain"))) {
+    const completed = tasks.filter((task) => task.status === "Completed").length;
+    const remaining = tasks.length - completed;
+    return res.json({ answer: `You have ${remaining} task${remaining === 1 ? "" : "s"} left to complete (${completed} completed out of ${tasks.length}).` });
+  }
+  if (!process.env.OPENAI_API_KEY) return noAI(res);
+  const { text, error } = await askAI("You are PulseWorks AI, a helpful workplace assistant. Answer clearly and concisely. Use workspace context only when relevant, never invent task or company facts, and say when you do not know.", `Workspace task context:\n${JSON.stringify(tasks)}\n\nUser question:\n${question}`);
+  if (error) return res.status(502).json({ message: error });
+  res.json({ answer: text });
 });
 
-app.get("/api/projects", requireAuth, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; const query = isManager(req.user) ? { owner: req.user._id } : { members: req.user._id }; res.json(await Project.find(query).populate("members", "fullName email").sort({ createdAt: -1 }).lean()); } catch (error) { next(error); }
+// ---------- Projects ----------
+route("get", "/api/projects", requireAuth, db, async (req, res) => {
+  const query = isManager(req.user) ? { owner: req.user._id } : { members: req.user._id };
+  res.json(await Project.find(query).populate("members", "fullName email").sort({ createdAt: -1 }).lean());
 });
 
-app.post("/api/projects", requireAuth, requireManager, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; if (!req.body.name?.trim()) return sendValidationError(res, "Project name is required."); const members = Array.isArray(req.body.memberIds) ? await User.find({ _id: { $in: req.body.memberIds }, role: { $in: ["employee", "user"] } }).distinct("_id") : []; const project = await Project.create({ ...req.body, members, owner: req.user._id }); const saved = await project.populate("members", "fullName email"); emitProjectChange(saved); res.status(201).json(saved); } catch (error) { next(error); }
+route("post", "/api/projects", requireAuth, requireManager, db, async (req, res) => {
+  if (!req.body.name?.trim()) return sendValidationError(res, "Project name is required.");
+  const members = Array.isArray(req.body.memberIds) ? await employeeIds(req.body.memberIds) : [];
+  const project = await Project.create({ ...req.body, members, owner: req.user._id });
+  const saved = await project.populate("members", "fullName email");
+  emitProjectChange(saved);
+  res.status(201).json(saved);
 });
 
-app.put("/api/projects/:id", requireAuth, requireManager, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid project id."); const updates = { ...req.body }; if (Array.isArray(updates.memberIds)) { updates.members = await User.find({ _id: { $in: updates.memberIds }, role: { $in: ["employee", "user"] } }).distinct("_id"); delete updates.memberIds; } const project = await Project.findOneAndUpdate({ _id: req.params.id, owner: req.user._id }, updates, { new: true, runValidators: true }).populate("members", "fullName email"); if (!project) return res.status(404).json({ message: "Project not found." }); emitProjectChange(project); res.json(project); } catch (error) { next(error); }
+route("put", "/api/projects/:id", requireAuth, requireManager, db, validId("project"), async (req, res) => {
+  const updates = { ...req.body };
+  if (Array.isArray(updates.memberIds)) { updates.members = await employeeIds(updates.memberIds); delete updates.memberIds; }
+  const project = await Project.findOneAndUpdate({ _id: req.params.id, owner: req.user._id }, updates, { new: true, runValidators: true }).populate("members", "fullName email");
+  if (!project) return notFound(res, "Project");
+  emitProjectChange(project);
+  res.json(project);
 });
 
-app.delete("/api/projects/:id", requireAuth, requireManager, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid project id."); const project = await Project.findOneAndDelete({ _id: req.params.id, owner: req.user._id }); if (!project) return res.status(404).json({ message: "Project not found." }); if (project.coverPublicId && process.env.CLOUDINARY_CLOUD_NAME) await cloudinary.uploader.destroy(project.coverPublicId); res.json({ message: "Project deleted." }); } catch (error) { next(error); }
+route("delete", "/api/projects/:id", requireAuth, requireManager, db, validId("project"), async (req, res) => {
+  const project = await Project.findOneAndDelete({ _id: req.params.id, owner: req.user._id });
+  if (!project) return notFound(res, "Project");
+  if (project.coverPublicId && process.env.CLOUDINARY_CLOUD_NAME) await cloudinary.uploader.destroy(project.coverPublicId);
+  res.json({ message: "Project deleted." });
 });
 
-app.get("/api/users", requireAuth, async (_req, res, next) => { try { if (!requireDatabase(res)) return; res.json((await User.find().sort({ createdAt: -1 })).map((user) => user.toSafeJSON())); } catch (error) { next(error); } });
-app.get("/api/users/:id", requireAuth, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const user = await User.findById(req.params.id); if (!user) return res.status(404).json({ message: "User not found." }); res.json(user.toSafeJSON()); } catch (error) { next(error); } });
-app.post("/api/users", requireAuth, requireManager, async (req, res, next) => { try { if (!requireDatabase(res)) return; const { fullName, email, password } = req.body; if (!fullName || !email || !isStrongPassword(password)) return sendValidationError(res, `Full name and email are required. ${passwordRule}`); const user = await User.create({ fullName, email: String(email).toLowerCase().trim(), password: await bcrypt.hash(password, 12) }); res.status(201).json(user.toSafeJSON()); } catch (error) { next(error); } });
-app.put("/api/users/:id", requireAuth, requireManager, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const updates = { ...req.body }; if (updates.password) { if (!isStrongPassword(updates.password)) return sendValidationError(res, passwordRule); updates.password = await bcrypt.hash(updates.password, 12); } const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true }); if (!user) return res.status(404).json({ message: "User not found." }); res.json(user.toSafeJSON()); } catch (error) { next(error); } });
-app.delete("/api/users/:id", requireAuth, requireManager, async (req, res, next) => { try { if (!requireDatabase(res)) return; if (!isId(req.params.id)) return sendValidationError(res, "Invalid user id."); const user = await User.findByIdAndDelete(req.params.id); if (!user) return res.status(404).json({ message: "User not found." }); res.json({ message: "User deleted." }); } catch (error) { next(error); } });
+// ---------- Users ----------
+route("get", "/api/users", requireAuth, db, async (_req, res) => res.json((await User.find().sort({ createdAt: -1 })).map((user) => user.toSafeJSON())));
+
+route("get", "/api/users/:id", requireAuth, db, validId("user"), async (req, res) => {
+  const user = await User.findById(req.params.id);
+  if (!user) return notFound(res, "User");
+  res.json(user.toSafeJSON());
+});
+
+route("post", "/api/users", requireAuth, requireManager, db, async (req, res) => {
+  const { fullName, email, password } = req.body;
+  if (!fullName || !email || !isStrongPassword(password)) return sendValidationError(res, `Full name and email are required. ${passwordRule}`);
+  const user = await User.create({ fullName, email: String(email).toLowerCase().trim(), password: await bcrypt.hash(password, 12) });
+  res.status(201).json(user.toSafeJSON());
+});
+
+route("put", "/api/users/:id", requireAuth, requireManager, db, validId("user"), async (req, res) => {
+  const updates = { ...req.body };
+  if (updates.password) {
+    if (!isStrongPassword(updates.password)) return sendValidationError(res, passwordRule);
+    updates.password = await bcrypt.hash(updates.password, 12);
+  }
+  const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true, runValidators: true });
+  if (!user) return notFound(res, "User");
+  res.json(user.toSafeJSON());
+});
+
+route("delete", "/api/users/:id", requireAuth, requireManager, db, validId("user"), async (req, res) => {
+  const user = await User.findByIdAndDelete(req.params.id);
+  if (!user) return notFound(res, "User");
+  res.json({ message: "User deleted." });
+});
+
+// ---------- Images ----------
 function uploadToCloudinary(buffer, folder) {
   return new Promise((resolve, reject) => cloudinary.uploader.upload_stream({ folder, resource_type: "image" }, (error, result) => error ? reject(error) : resolve(result)).end(buffer));
 }
 
-app.put("/api/users/me/avatar", requireAuth, upload.single("avatar"), async (req, res, next) => {
-  try {
-    if (!requireDatabase(res)) return;
-    if (!req.file) return sendValidationError(res, "Upload a JPG, JPEG, PNG, or WEBP image under 2 MB.");
-    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) return res.status(503).json({ message: "Cloudinary is not configured." });
-    const result = await uploadToCloudinary(req.file.buffer, "pulseworks/profiles");
-    if (req.user.avatarPublicId) await cloudinary.uploader.destroy(req.user.avatarPublicId);
-    req.user.avatarUrl = result.secure_url;
-    req.user.avatarPublicId = result.public_id;
-    await req.user.save();
-    res.json({ user: req.user.toSafeJSON() });
-  } catch (error) { next(error); }
+route("put", "/api/users/me/avatar", requireAuth, upload.single("avatar"), db, async (req, res) => {
+  if (!req.file) return sendValidationError(res, imageMessage);
+  if (!hasCloudinary()) return res.status(503).json({ message: "Cloudinary is not configured." });
+  const result = await uploadToCloudinary(req.file.buffer, "pulseworks/profiles");
+  if (req.user.avatarPublicId) await cloudinary.uploader.destroy(req.user.avatarPublicId);
+  req.user.avatarUrl = result.secure_url;
+  req.user.avatarPublicId = result.public_id;
+  await req.user.save();
+  res.json({ user: req.user.toSafeJSON() });
 });
 
-app.put("/api/projects/:id/cover", requireAuth, upload.single("cover"), async (req, res, next) => {
-  try {
-    if (!requireDatabase(res)) return;
-    if (!isId(req.params.id)) return sendValidationError(res, "Invalid project id.");
-    if (!req.file) return sendValidationError(res, "Upload a JPG, JPEG, PNG, or WEBP image under 2 MB.");
-    if (!process.env.CLOUDINARY_CLOUD_NAME || !process.env.CLOUDINARY_API_KEY || !process.env.CLOUDINARY_API_SECRET) return res.status(503).json({ message: "Cloudinary is not configured." });
-    const project = await Project.findOne({ _id: req.params.id, owner: req.user._id });
-    if (!project) return res.status(404).json({ message: "Project not found." });
-    const result = await uploadToCloudinary(req.file.buffer, "pulseworks/projects");
-    if (project.coverPublicId) await cloudinary.uploader.destroy(project.coverPublicId);
-    project.coverUrl = result.secure_url;
-    project.coverPublicId = result.public_id;
-    await project.save();
-    res.json(project);
-  } catch (error) { next(error); }
+route("put", "/api/projects/:id/cover", requireAuth, upload.single("cover"), db, validId("project"), async (req, res) => {
+  if (!req.file) return sendValidationError(res, imageMessage);
+  if (!hasCloudinary()) return res.status(503).json({ message: "Cloudinary is not configured." });
+  const project = await Project.findOne({ _id: req.params.id, owner: req.user._id });
+  if (!project) return notFound(res, "Project");
+  const result = await uploadToCloudinary(req.file.buffer, "pulseworks/projects");
+  if (project.coverPublicId) await cloudinary.uploader.destroy(project.coverPublicId);
+  project.coverUrl = result.secure_url;
+  project.coverPublicId = result.public_id;
+  await project.save();
+  res.json(project);
 });
 
-app.delete("/api/users/me/avatar", requireAuth, async (req, res, next) => {
-  try { if (!requireDatabase(res)) return; if (req.user.avatarPublicId) await cloudinary.uploader.destroy(req.user.avatarPublicId); req.user.avatarUrl = undefined; req.user.avatarPublicId = undefined; await req.user.save(); res.json({ user: req.user.toSafeJSON() }); } catch (error) { next(error); }
+route("delete", "/api/users/me/avatar", requireAuth, db, async (req, res) => {
+  if (req.user.avatarPublicId) await cloudinary.uploader.destroy(req.user.avatarPublicId);
+  req.user.avatarUrl = undefined;
+  req.user.avatarPublicId = undefined;
+  await req.user.save();
+  res.json({ user: req.user.toSafeJSON() });
 });
 
+app.use("/api/docs", requireAuth, documentRoutes);
 app.use((error, _req, res, _next) => {
   if (error instanceof multer.MulterError || error?.code === "LIMIT_FILE_SIZE") return res.status(400).json({ message: "Image must be smaller than 2 MB." });
   if (error?.name === "ValidationError") return res.status(400).json({ message: Object.values(error.errors).map((item) => item.message).join(" ") });

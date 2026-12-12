@@ -10,6 +10,7 @@ import {
 import { apiRequest, apiUrl } from "@/lib/api";
 
 export default function Dashboard() {
+  const manager = localStorage.getItem("pulseworks_role") === "manager";
   const [tasks, setTasks] = useState([]);
   useEffect(() => { if (apiUrl) apiRequest("/api/tasks").then(setTasks).catch(() => undefined); }, []);
   const stats = [["Total tasks", tasks.length, "#DE7272"], ["Pending", tasks.filter((task) => task.status === "Pending").length, "#FFCA88"], ["In progress", tasks.filter((task) => task.status === "In Progress").length, "#B4E4D6"], ["Completed", tasks.filter((task) => task.status === "Completed").length, "#D9C2F0"]];
@@ -39,7 +40,7 @@ export default function Dashboard() {
               View Tasks <ArrowRight size={16} />
             </Link>
           </div>
-
+        {manager && (
           <div className="rounded-2xl border border-[#FFCA88]/50 bg-white p-6 shadow-sm transition hover:-translate-y-1">
             <Plus size={28} className="text-[#DE7272]" />
             <h2 className="mt-5 text-lg font-semibold">Create Task</h2>
@@ -50,7 +51,7 @@ export default function Dashboard() {
               Create New Task <ArrowRight size={16} />
             </Link>
           </div>
-
+        )}
           <div className="rounded-2xl border border-[#B4E4D6] bg-white p-6 shadow-sm transition hover:-translate-y-1">
             <Activity size={28} className="text-[#35483B]" />
             <h2 className="mt-5 text-lg font-semibold">Workspace Activity</h2>
@@ -61,7 +62,6 @@ export default function Dashboard() {
               Workspace Active
             </span>
           </div>
-
         </div>
 
         <div className="mt-8 rounded-2xl border border-[#292B26]/10 bg-white p-8 shadow-sm">

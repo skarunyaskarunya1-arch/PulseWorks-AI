@@ -13,9 +13,10 @@ import {
 } from "lucide-react";
 
 export default function Landing() {
+
   const isLoggedIn =
     localStorage.getItem("pulseworks_logged_in") === "true";
-
+  const manager = localStorage.getItem("pulseworks_role") === "manager";
   return (
     <main className="min-h-screen bg-[#FFF6F0] text-[#292B26]">
 
@@ -213,6 +214,7 @@ export default function Landing() {
             </div>
 
             <div className="grid gap-6 md:grid-cols-2">
+              {manager && (
               <div className="rounded-xl border border-[#DE7272]/30 bg-white p-8">
                 <Plus size={35} className="text-[#DE7272]" />
 
@@ -231,7 +233,7 @@ export default function Landing() {
                   Create Task <ArrowRight size={18} />
                 </Link>
               </div>
-
+              )}
               <div className="rounded-xl border border-[#FFCA88] bg-white p-8">
                 <ClipboardList size={35} className="text-[#DE7272]" />
 
