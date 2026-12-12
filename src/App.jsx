@@ -13,6 +13,9 @@ import Tasks from "./pages/Tasks";
 import ProtectedRoute from "./components/ProtectedRoute";
 import WorkspaceShell from "./components/WorkspaceShell";
 import ManagerRoute from "./components/ManagerRoute";
+import Documents from "./pages/Documents";
+// next to the /ai-assistant route:
+<Route path="/documents" element={<Documents />} />
 
 export default function App() {
   return (
